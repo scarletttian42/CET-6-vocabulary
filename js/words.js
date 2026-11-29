@@ -2339,7 +2339,7 @@ const WORDS_SPELL = [
   { "word": "insulate", "senses": [{ "pos": "v.", "meaning": "隔绝，隔离" }] },
   { "word": "isolate", "senses": [{ "pos": "v.", "meaning": "孤立" }] },
   { "word": "merge", "senses": [{ "pos": "v.", "meaning": "合并" }] },
-  x  { "word": "excuse", "senses": [{ "pos": "n.", "meaning": "借口" }, { "pos": "v.", "meaning": "免除" }] },
+  { "word": "excuse", "senses": [{ "pos": "n.", "meaning": "借口" }, { "pos": "v.", "meaning": "免除" }] },
   { "word": "worship", "senses": [{ "pos": "v.", "meaning": "崇拜" }] },
   { "word": "paradox", "senses": [{ "pos": "n.", "meaning": "悖论" }] },
   { "word": "validity", "senses": [{ "pos": "n.", "meaning": "有效" }] },
