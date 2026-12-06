@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#241c33">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <title>听写模式 - 单词刷题器</title>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* ===== 听写模式专用样式 ===== */
+    .listen-stage { display: grid; justify-items: center; gap: 14px; padding: 24px 10px 6px; }
+    .listen-disc {
+      width: 132px; height: 132px; border-radius: 50%;
+      display: grid; place-items: center;
+      background: linear-gradient(145deg, var(--green-deep), var(--green));
+      color: #f4f0fc; box-shadow: 0 18px 36px #241c3340;
+      transition: transform .18s, box-shadow .18s;
+    }
+    .listen-disc:hover { transform: translateY(-2px) scale(1.02); }
+    .listen-disc.playing { animation: listenPulse 1.2s ease-in-out infinite; }
+    @keyframes listenPulse {
+      0%, 100% { box-shadow: 0 18px 36px #241c3340; }
+      50% { box-shadow: 0 18px 48px #7c3aed66; }
+    }
+    .listen-disc svg { width: 46px; height: 46px; }
+    .listen-index {
+      font-family: var(--font-heading); color: var(--ink);
+      font-size: clamp(2rem, 5vw, 3rem); line-height: 1.1;
+    }
+    .audio-status { color: var(--ink-soft); font-size: .9rem; min-height: 22px; }
+
+    .review-summary {
+      display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+      margin-bottom: 8px; color: var(--ink-soft); font-size: .93rem;
+    }
+    .review-summary b { color: var(--ink); }
+    .review-list { display: grid; }
+    .review-row {
+      display: flex; gap: 16px; align-items: center; flex-wrap: wrap;
+      padding: 14px 6px; border-bottom: 1px solid var(--line);
+    }
+    .review-row:last-child { border-bottom: none; }
+    .review-row .no { font-family: var(--font-mono); color: var(--ink-soft); width: 30px; flex-shrink: 0; }
+    .review-row .wd { min-width: 150px; }
+    .review-row .wd b { font-family: var(--font-heading); font-size: 1.15rem; }
+    .review-row .info { flex: 1; min-width: 180px; }
+    .review-row .info .m { font-size: .95rem; }
+    .review-row .grade { display: flex; gap: 8px; flex-wrap: wrap; }
+    .review-row.is-ok { background: #1f7a560a; }
+    .review-row.is-bad { background: #b656420a; }
+    .grade-btn {
+      min-height: 38px; padding: 0 14px; border-radius: 999px;
+      border: 1px solid var(--line); background: #ffffffc7; color: var(--ink-soft);
+      font-size: .85rem; font-weight: 600;
+      transition: background-color .16s, border-color .16s, color .16s;
+    }
+    .grade-btn:hover { border-color: var(--line-strong); color: var(--ink); }
+    .grade-btn.on-ok { background: var(--correct-soft); border-color: var(--correct); color: var(--correct); }
+    .grade-btn.on-bad { background: var(--incorrect-soft); border-color: var(--incorrect); color: var(--incorrect); }
+
+    @media (max-width: 560px) {
+      .listen-disc { width: 112px; height: 112px; }
+      .review-row .grade { width: 100%; }
+    }
+  </style>
+</head>
+<body data-page="dictation">
+  <header class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark">词</span>
+        <span class="brand-copy">
+          <strong>单词刷题器</strong>
+          <span class="eyebrow">Vocabulary Quiz</span>
+        </span>
+      </a>
+      <div class="nav-links">
+        <a href="index.html" data-nav="home">首页</a>
+        <a href="practice.html" data-nav="practice">练习</a>
+        <a href="dictation.html" data-nav="dictation">听写</a>
+        <a href="browse.html" data-nav="browse">词库</a>
+        <a href="mistakes.html" data-nav="mistakes">错题本</a>
+        <a href="stats.html" data-nav="stats">统计</a>
+      </div>
+      <div class="status-group">
+        <span class="status-pill">进度 <strong id="pill-progress">–</strong></span>
+        <span class="status-pill">错题本 <strong id="pill-mistakes">–</strong></span>
+      </div>
+    </div>
+  </header>
+
+  <div class="container">
+    <!-- 设置面板 -->
+    <div class="card" id="setup-panel">
+      <span class="eyebrow">Dictation</span>
+      <h2 style="margin-top:10px;">听写模式</h2>
+      <p class="lead" style="margin-bottom:18px; font-size:.98rem;">
+        一轮随机抽取 30 个词，按英式发音逐个播放。听到后先在纸上手写，再点「下一个」手动切题；
+        30 个播放完后可查看全部答案，自己批改并决定哪些词加入错题本。
+      </p>
+      <div class="setup-row">
+        <button class="btn btn-primary" id="btn-start">开始听写</button>
+        <span class="hint" id="setup-info"></span>
+      </div>
+      <p class="hint" style="margin-top:14px; font-size:.85rem; color:var(--ink-soft);">
+        音频由浏览器语音合成播放，优先使用英式发音（en-GB）；若设备没有英式语音，会自动回退到其他英语语音。
+      </p>
+    </div>
+
+    <!-- 听写面板 -->
+    <div class="card" id="quiz-panel" style="display:none;">
+      <div class="quiz-header">
+        <span class="progress-text" id="progress-text"></span>
+        <span class="quiz-header-right">
+          <span class="tag" id="mode-tag">听写模式</span>
+          <button class="btn btn-ghost btn-sm" id="btn-quit">结束本轮</button>
+        </span>
+      </div>
+      <div class="progress-bar"><div class="fill" id="progress-fill" style="width:0%"></div></div>
+      <div class="question-box" id="question-box"></div>
+      <div class="quiz-actions" id="quiz-actions"></div>
+    </div>
+
+    <!-- 核对答案面板 -->
+    <div class="card" id="review-panel" style="display:none;">
+      <div class="quiz-header">
+        <h2 style="margin-bottom:0;">核对答案</h2>
+        <button class="btn btn-ghost btn-sm" id="btn-back-setup">结束本轮</button>
+      </div>
+      <p class="hint" style="font-size:.92rem; color:var(--ink-soft); margin-bottom:14px;">
+        对照你的手写逐个批改：写对了点左边，写错或没写出来点右边，该词会自动加入错题本。
+      </p>
+      <div class="review-summary" id="review-summary"></div>
+      <div class="review-list" id="review-list"></div>
+      <div class="quiz-actions" style="margin-top:24px;">
+        <button class="btn btn-primary" id="btn-finish">完成本轮</button>
+        <a class="btn btn-outline" href="mistakes.html">查看错题本</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/words.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    markActiveNav();
+    renderTopbarPills();
+
+    var ROUND_SIZE = 30;
+    var SPELL_POOL = getWordsForMode('spell');
+
+    var state = {
+      queue: [],
+      idx: 0,
+      graded: []   // 每个下标：'' | 'ok' | 'bad'
+    };
+
+    var el = {
+      setup: document.getElementById('setup-panel'),
+      quiz: document.getElementById('quiz-panel'),
+      review: document.getElementById('review-panel'),
+      setupInfo: document.getElementById('setup-info'),
+      questionBox: document.getElementById('question-box'),
+      actions: document.getElementById('quiz-actions'),
+      progressText: document.getElementById('progress-text'),
+      progressFill: document.getElementById('progress-fill'),
+      audioStatus: null,
+      disc: null,
+      reviewList: document.getElementById('review-list'),
+      reviewSummary: document.getElementById('review-summary')
+    };
+
+    // ===== 语音合成 =====
+    var voices = [];
+    function refreshVoices() {
+      try {
+        voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
+      } catch (e) { voices = []; }
+    }
+    refreshVoices();
+    if (window.speechSynthesis) {
+      if (typeof window.speechSynthesis.addEventListener === 'function') {
+        window.speechSynthesis.addEventListener('voiceschanged', refreshVoices);
+      } else {
+        window.speechSynthesis.onvoiceschanged = refreshVoices;
+      }
+    }
+
+    // 优先英式语音，没有则回退到任意英语语音；每次随机挑一个
+    function pickBritishVoice() {
+      if (!voices.length) refreshVoices();
+      var gb = voices.filter(function (v) { return /^en[-_]gb$/i.test(v.lang || ''); });
+      if (gb.length) return gb[Math.floor(Math.random() * gb.length)];
+      var en = voices.filter(function (v) { return /^en([-_]|$)/i.test(v.lang || ''); });
+      if (en.length) return en[Math.floor(Math.random() * en.length)];
+      return null;
+    }
+
+    // 把 sth./sb./斜杠等占位写法转成能正常朗读的内容
+    function speechText(word) {
+      return String(word)
+        .replace(/sth\./gi, 'something')
+        .replace(/sb\./gi, 'somebody')
+        .replace(/\//g, ' or ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    var speakSeq = 0;
+    function speakCurrent() {
+      var w = state.queue[state.idx];
+      if (!w) return;
+      var seq = ++speakSeq;
+      setAudioStatus('正在播放…');
+
+      if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
+        setAudioStatus('当前浏览器不支持语音合成，无法播放音频');
+        return;
+      }
+
+      try { window.speechSynthesis.cancel(); } catch (e) {}
+
+      var u = new SpeechSynthesisUtterance(speechText(w.word));
+      u.lang = 'en-GB';
+      u.rate = 0.9;
+      u.pitch = 1;
+      var v = pickBritishVoice();
+      if (v) u.voice = v;
+
+      u.onstart = function () {
+        if (seq !== speakSeq) return;
+        setAudioStatus('正在播放…');
+        if (el.disc) el.disc.classList.add('playing');
+      };
+      u.onend = function () {
+        if (seq !== speakSeq) return;
+        setAudioStatus('播放完毕，可点上方按钮再听一遍');
+        if (el.disc) el.disc.classList.remove('playing');
+      };
+      u.onerror = function (ev) {
+        if (seq !== speakSeq) return;
+        if (el.disc) el.disc.classList.remove('playing');
+        if (ev && (ev.error === 'interrupted' || ev.error === 'canceled')) return;
+        setAudioStatus('播放中断，请点上方按钮再听一遍');
+      };
+
+      try { window.speechSynthesis.speak(u); } catch (e) {
+        setAudioStatus('播放失败，请点上方按钮再听一遍');
+      }
+    }
+
+    function setAudioStatus(text) {
+      if (el.audioStatus) el.audioStatus.textContent = text;
+    }
+
+    // ===== 设置面板 =====
+    updateSetupInfo();
+    function updateSetupInfo() {
+      el.setupInfo.textContent = '拼写词库共 ' + SPELL_POOL.length +
+        ' 词，每轮随机抽取 ' + Math.min(ROUND_SIZE, SPELL_POOL.length) + ' 个，不重复。';
+      if (!SPELL_POOL.length) el.setupInfo.textContent = '拼写词库为空，请先补充词库。';
+    }
+
+    document.getElementById('btn-start').addEventListener('click', startRound);
+    document.getElementById('btn-quit').addEventListener('click', backToSetup);
+    document.getElementById('btn-back-setup').addEventListener('click', backToSetup);
+    document.getElementById('btn-finish').addEventListener('click', finishRound);
+
+    // ===== 流程 =====
+    function startRound() {
+      if (!SPELL_POOL.length) { showToast('拼写词库为空'); return; }
+      state.queue = shuffle(SPELL_POOL).slice(0, ROUND_SIZE);
+      state.idx = 0;
+      state.graded = new Array(state.queue.length).fill('');
+      el.setup.style.display = 'none';
+      el.review.style.display = 'none';
+      el.quiz.style.display = '';
+      renderListen();
+    }
+
+    function renderListen() {
+      var w = state.queue[state.idx];
+      var total = state.queue.length;
+      el.progressText.textContent = '第 ' + (state.idx + 1) + ' / ' + total + ' 个';
+      el.progressFill.style.width = ((state.idx + 1) / total * 100) + '%';
+
+      el.questionBox.innerHTML =
+        '<div class="listen-stage">' +
+          '<button class="listen-disc" id="btn-play" aria-label="再听一遍">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+              'stroke-linecap="round" stroke-linejoin="round">' +
+              '<path d="M11 5 6 9H3v6h3l5 4V5z"></path>' +
+              '<path d="M15.5 8.5a5 5 0 0 1 0 7"></path>' +
+              '<path d="M18.5 5.5a9 9 0 0 1 0 13"></path>' +
+            '</svg>' +
+          '</button>' +
+          '<div class="listen-index">第 ' + (state.idx + 1) + ' 个</div>' +
+          '<div class="q-word-hint">请手写你听到的单词或短语，写好后再切题</div>' +
+          '<div class="audio-status" id="audio-status">准备播放…</div>' +
+        '</div>';
+
+      var isLast = state.idx === total - 1;
+      el.actions.innerHTML = '<button class="btn btn-primary" id="btn-next">' +
+        (isLast ? '播放完毕，核对答案' : '下一个') + '</button>';
+
+      el.disc = document.getElementById('btn-play');
+      el.audioStatus = document.getElementById('audio-status');
+      el.disc.addEventListener('click', speakCurrent);
+      document.getElementById('btn-next').addEventListener('click', nextWord);
+
+      speakCurrent();
+    }
+
+    function nextWord() {
+      state.idx += 1;
+      if (state.idx >= state.queue.length) {
+        showReview();
+      } else {
+        renderListen();
+      }
+    }
+
+    function backToSetup() {
+      try { window.speechSynthesis.cancel(); } catch (e) {}
+      el.quiz.style.display = 'none';
+      el.review.style.display = 'none';
+      el.setup.style.display = '';
+      window.scrollTo(0, 0);
+    }
+
+    // ===== 核对答案 =====
+    function showReview() {
+      try { window.speechSynthesis.cancel(); } catch (e) {}
+      el.quiz.style.display = 'none';
+      el.review.style.display = '';
+      window.scrollTo(0, 0);
+
+      el.reviewList.innerHTML = state.queue.map(function (w, i) {
+        return '<div class="review-row" data-row="' + i + '">' +
+          '<span class="no">' + pad2(i + 1) + '</span>' +
+          '<div class="wd"><b>' + escapeHtml(w.word) + '</b></div>' +
+          '<div class="info">' +
+            '<div>' + posTagsHtml(w.pos) + '</div>' +
+            '<div class="m">' + escapeHtml(w.meaning) + '</div>' +
+          '</div>' +
+          '<div class="grade">' +
+            '<button class="grade-btn" data-i="' + i + '" data-g="ok">写对了</button>' +
+            '<button class="grade-btn" data-i="' + i + '" data-g="bad">写错了 · 入错题本</button>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+
+      el.reviewList.querySelectorAll('.grade-btn').forEach(function (b) {
+        b.addEventListener('click', function () {
+          grade(Number(b.getAttribute('data-i')), b.getAttribute('data-g'));
+        });
+      });
+
+      updateReviewSummary();
+    }
+
+    function grade(i, result) {
+      var w = state.queue[i];
+      if (!w) return;
+      state.graded[i] = result;
+      if (result === 'bad') {
+        Store.addMistake(w.word, 'manual');
+      } else {
+        Store.removeMistake(w.word);
+      }
+      updateRow(i);
+      updateReviewSummary();
+      renderTopbarPills();
+    }
+
+    function updateRow(i) {
+      var row = el.reviewList.querySelector('[data-row="' + i + '"]');
+      if (!row) return;
+      row.classList.toggle('is-ok', state.graded[i] === 'ok');
+      row.classList.toggle('is-bad', state.graded[i] === 'bad');
+      row.querySelectorAll('.grade-btn').forEach(function (b) {
+        var g = b.getAttribute('data-g');
+        b.classList.toggle('on-ok', g === 'ok' && state.graded[i] === 'ok');
+        b.classList.toggle('on-bad', g === 'bad' && state.graded[i] === 'bad');
+      });
+    }
+
+    function updateReviewSummary() {
+      var ok = 0, bad = 0;
+      state.graded.forEach(function (g) {
+        if (g === 'ok') ok += 1;
+        if (g === 'bad') bad += 1;
+      });
+      el.reviewSummary.innerHTML =
+        '已批改 <b>' + (ok + bad) + '</b> / ' + state.queue.length +
+        ' · 写对 <b>' + ok + '</b> · 写错 <b>' + bad + '</b>';
+    }
+
+    function finishRound() {
+      var ungraded = state.graded.filter(function (g) { return !g; }).length;
+      if (ungraded > 0 && !confirm('还有 ' + ungraded + ' 个词未批改，确定完成本轮吗？')) return;
+      var ok = state.graded.filter(function (g) { return g === 'ok'; }).length;
+      var bad = state.graded.filter(function (g) { return g === 'bad'; }).length;
+      backToSetup();
+      showToast('本轮完成：写对 ' + ok + ' 个，写错 ' + bad + ' 个已加入错题本');
+    }
+
+    function pad2(n) { return n < 10 ? '0' + n : String(n); }
+  </script>
+</body>
+</html>
